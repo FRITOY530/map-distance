@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>两地距离计算</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,sans-serif;height:100vh;overflow:hidden}
+#map{width:100%;height:100%}
+.panel{position:fixed;bottom:0;left:0;right:0;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 16px rgba(0,0,0,.15);z-index:1000;max-height:72vh;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)}
+.hd{width:36px;height:4px;background:#ddd;border-radius:2px;margin:10px auto 6px}
+.ht{padding:2px 16px 10px;font-size:17px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.ht .clr{font-size:12px;color:#999}
+.wrap{padding:0 16px;margin-bottom:6px;position:relative}
+.srow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sd{width:10px;height:10px;border-radius:50%}
+.sd.a{background:#34a853}.sd.b{background:#ea4335}
+.sinp{flex:1;padding:10px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:14px;outline:none;background:#f9f9f9}
+.sinp:focus{border-color:#1a73e8}
+.sinp::placeholder{color:#aaa}
+.sbtn{padding:10px 10px;border:none;border-radius:8px;font-size:13px;font-weight:600;color:#fff;cursor:pointer;flex-shrink:0}
+.sbtn.ga{background:#34a853}.sbtn.rb{background:#ea4335}
+.sbtn:disabled{opacity:.5}
+.swap{display:flex;justify-content:center;padding:2px 0}
+.swapbtn{width:28px;height:28px;border:1px solid #ddd;border-radius:50%;font-size:13px;cursor:pointer;background:#fff}
+.sug{position:absolute;left:16px;right:16px;background:#fff;border:1px solid #e0e0e0;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:200px;overflow-y:auto;display:none;z-index:10}
+.sug.show{display:block}
+.si{padding:10px 12px;font-size:13px;border-bottom:1px solid #f5f5f5;cursor:pointer}
+.si:last-child{border-bottom:none}
+.si:active{background:#e8f0fe}
+.si .sn{font-weight:600;color:#333;display:block;margin-bottom:2px}
+.si .sa{font-size:11px;color:#999}
+.hint{text-align:center;padding:10px 16px;font-size:13px;color:#888}
+.tags{padding:2px 16px;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.tag{font-size:11px;background:#f0f0f0;padding:3px 8px;border-radius:4px;color:#666}
+.res{padding:0 16px 6px}
+.rc{background:#f5f5f5;border-radius:10px;padding:12px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
+.rc.hi{background:#e3f2fd;border:1px solid #bbdefb}
+.ri{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.ri.bl{background:#bbdefb}.ri.gn{background:#c8e6c9}.ri.or{background:#ffe0b2}
+.rx{flex:1}.rl{font-size:11px;color:#999}.rv{font-size:18px;font-weight:800;color:#333}.rs{font-size:12px;color:#666;margin-top:2px}
+.acts{display:flex;gap:8px;padding:8px 16px 18px}
+.act{flex:1;padding:10px;border:1px solid #ddd;border-radius:8px;text-align:center;font-size:13px;font-weight:600;color:#555;cursor:pointer}
+.tip{padding:6px 16px;font-size:12px;color:#666;text-align:center}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <div class="hd"></div>
+  <div class="ht">两地距离计算 <span class="clr" onclick="clearAll()">清空重选</span></div>
+  <div class="wrap" id="wrapA">
+    <div class="srow"><div class="sd a"></div><input class="sinp" id="inpA" placeholder="搜索起点地名..." onkeydown="if(event.key==='Enter')doSearch('A')"><button class="sbtn ga" id="btnA" onclick="doSearch('A')">搜索</button></div>
+    <div class="sug" id="sugA"></div>
+  </div>
+  <div class="swap"><button class="swapbtn" onclick="swapAB()">&#8645;</button></div>
+  <div class="wrap" id="wrapB">
+    <div class="srow"><div class="sd b"></div><input class="sinp" id="inpB" placeholder="搜索终点地名..." onkeydown="if(event.key==='Enter')doSearch('B')"><button class="sbtn rb" id="btnB" onclick="doSearch('B')">搜索</button></div>
+    <div class="sug" id="sugB"></div>
+  </div>
+  <div class="tip">输入任意地名搜索 · 支持坐标格式 "纬度,经度" · 也可直接点击地图选点</div>
+  <div class="hint" id="hint">输入两个地名搜索，或在地图上点击选点</div>
+  <div class="tags" id="tagArea"></div>
+  <div class="res" id="resArea"></div>
+  <div id="actArea"></div>
+</div>
+<script>
+var map,mkA,mkB,pl;
+var pA=null,pB=null;
+
+function init(){
+  map=L.map('map',{zoomControl:false,attributionControl:false}).setView([35.8,104.2],4);
+  L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',{subdomains:'1234',maxZoom:18}).addTo(map);
+  L.control.zoom({position:'topright'}).addTo(map);
+  map.on('click',function(e){
+    var la=e.latlng.lat,lo=e.latlng.lng;
+    if(!pA){setPt('A',{lat:la,lng:lo,name:'地图选点'});}
+    else if(!pB){setPt('B',{lat:la,lng:lo,name:'地图选点'});}
+    else{clearAll();setPt('A',{lat:la,lng:lo,name:'地图选点'});}
+  });
+  document.addEventListener('click',function(e){
+    if(!e.target.closest('#wrapA'))hideSug('A');
+    if(!e.target.closest('#wrapB'))hideSug('B');
+  });
+}
+
+function doSearch(which){
+  var q=document.getElementById('inp'+which).value.trim();
+  if(!q)return;
+  // Coordinate input
+  var cm=q.match(/^(-?\d+\.?\d*)[,，\s]+(-?\d+\.?\d*)$/);
+  if(cm){
+    var la=parseFloat(cm[1]),lo=parseFloat(cm[2]);
+    if(la>=-90&&la<=90&&lo>=-180&&lo<=180){
+      setPt(which,{lat:la,lng:lo,name:'坐标输入'});
+      map.setView([la,lo],12);hideSug(which);return;
+    }
+  }
+  var btn=document.getElementById('btn'+which);
+  btn.disabled=true;btn.textContent='搜索中';
+
+  fetch('https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=zh-CN&q='+encodeURIComponent(q),{
+    headers:{'User-Agent':'MapDistanceCalculator/2.0'}
+  })
+  .then(function(r){return r.json()})
+  .then(function(data){
+    btn.disabled=false;btn.textContent='搜索';
+    if(!data.length){
+      // Fallback: try with "中国" suffix
+      return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=zh-CN&q='+encodeURIComponent(q),{
+        headers:{'User-Agent':'MapDistanceCalculator/2.0'}
+      }).then(function(r){return r.json()}).then(function(d){
+        if(!d.length){alert('未找到"'+q+'"，换个关键词试试');return;}
+        processResults(which,d);
+      });
+    }
+    processResults(which,data);
+  })
+  .catch(function(err){
+    btn.disabled=false;btn.textContent='搜索';
+    alert('搜索失败，请检查网络连接\n\n提示：也可直接输入坐标（格式：纬度,经度）');
+  });
+}
+
+function processResults(which,data){
+  var list=data.map(function(d){
+    var name=d.display_name;
+    var parts=name.split(',');
+    return{shortName:parts[0],fullName:name,lat:parseFloat(d.lat),lng:parseFloat(d.lon)};
+  });
+  if(list.length===1){pickResult(which,list[0]);return;}
+  showSug(which,list);
+}
+
+function showSug(which,list){
+  var el=document.getElementById('sug'+which);
+  var html='';
+  list.forEach(function(it,i){
+    html+='<div class="si" onclick="pickSug(\''+which+'\','+i+')"><span class="sn">'+it.shortName+'</span><span class="sa">'+it.fullName.slice(0,50)+'</span></div>';
+  });
+  el.innerHTML=html;
+  el.classList.add('show');
+  el._list=list;
+}
+
+function hideSug(which){document.getElementById('sug'+which).classList.remove('show');}
+
+function pickSug(which,idx){
+  var el=document.getElementById('sug'+which);
+  if(!el._list||!el._list[idx])return;
+  pickResult(which,el._list[idx]);
+}
+
+function pickResult(which,it){
+  document.getElementById('inp'+which).value=it.shortName;
+  hideSug(which);
+  setPt(which,{lat:it.lat,lng:it.lng,name:it.shortName});
+  map.setView([it.lat,it.lng],12);
+}
+
+function setPt(which,p){
+  if(which==='A'){
+    pA=p;
+    if(mkA)map.removeLayer(mkA);
+    var iconA=L.divIcon({html:'<div style="width:28px;height:28px;background:#34a853;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800">A</div>',iconSize:[28,28],iconAnchor:[14,14],className:''});
+    mkA=L.marker([p.lat,p.lng],{icon:iconA}).addTo(map).bindPopup('<b>起点: '+p.name+'</b><br>'+p.lat.toFixed(5)+', '+p.lng.toFixed(5));
+  }else{
+    pB=p;
+    if(mkB)map.removeLayer(mkB);
+    var iconB=L.divIcon({html:'<div style="width:28px;height:28px;background:#ea4335;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800">B</div>',iconSize:[28,28],iconAnchor:[14,14],className:''});
+    mkB=L.marker([p.lat,p.lng],{icon:iconB}).addTo(map).bindPopup('<b>终点: '+p.name+'</b><br>'+p.lat.toFixed(5)+', '+p.lng.toFixed(5));
+  }
+  updHint();
+  if(pA&&pB)calc();
+}
+
+function updHint(){
+  var h=document.getElementById('hint');
+  if(!pA&&!pB)h.textContent='输入两个地名搜索，或在地图上点击选点';
+  else if(pA&&!pB)h.textContent='起点已选好，请搜索或点击选择终点';
+  else h.textContent='';
+}
+
+function hav(la1,lo1,la2,lo2){
+  var R=6371000,d=Math.PI/180;
+  var dLat=(la2-la1)*d,dLng=(lo2-lo1)*d;
+  var a=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1*d)*Math.cos(la2*d)*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function brg(la1,lo1,la2,lo2){
+  var d=Math.PI/180;
+  var y=Math.sin((lo2-lo1)*d)*Math.cos(la2*d);
+  var x=Math.cos(la1*d)*Math.sin(la2*d)-Math.sin(la1*d)*Math.cos(la2*d)*Math.cos((lo2-lo1)*d);
+  var deg=(Math.atan2(y,x)*180/Math.PI+360)%360;
+  var dirs=['北','东北','东','东南','南','西南','西','西北'];
+  return{deg:deg.toFixed(1),dir:dirs[Math.round(deg/45)%8]};
+}
+
+function fmtT(m){
+  if(m<1)return'不到1分钟';
+  if(m<60)return m+'分钟';
+  return Math.floor(m/60)+'小时'+(m%60?m%60+'分钟':'');
+}
+
+function calc(){
+  var d=hav(pA.lat,pA.lng,pB.lat,pB.lng);
+  var km=d/1000,mi=d/1609.344;
+  var br=brg(pA.lat,pA.lng,pB.lat,pB.lng);
+  if(pl)map.removeLayer(pl);
+  pl=L.polyline([[pA.lat,pA.lng],[pB.lat,pB.lng]],{color:'#1a73e8',weight:3,dashArray:'8,6',opacity:.7}).addTo(map);
+  map.fitBounds(L.latLngBounds([[pA.lat,pA.lng],[pB.lat,pB.lng]]).pad(0.3));
+
+  var th='';
+  if(pA.name&&pA.name!=='地图选点')th+='<span class="tag">'+pA.name+'</span>';
+  th+='<span class="tag">A: '+pA.lat.toFixed(4)+', '+pA.lng.toFixed(4)+'</span>';
+  if(pB.name&&pB.name!=='地图选点')th+='<span class="tag">'+pB.name+'</span>';
+  th+='<span class="tag">B: '+pB.lat.toFixed(4)+', '+pB.lng.toFixed(4)+'</span>';
+  document.getElementById('tagArea').innerHTML=th;
+
+  var r='';
+  r+=rc('hi','bl','&#128506;','直线距离',km>=1?km.toFixed(2)+' 公里':Math.round(d)+' 米',mi.toFixed(2)+' 英里 · '+Math.round(d)+' 米');
+  r+=rc('','or','&#128207;','方位角',br.deg+'&deg; '+br.dir,'从A到B的方向');
+  r+=rc('','gn','&#128694;','步行',fmtT(Math.round(d/80)),'约 5km/h');
+  r+=rc('','bl','&#128690;','骑行',fmtT(Math.round(d/250)),'约 15km/h');
+  r+=rc('','or','&#128663;','驾车',fmtT(Math.round(d/800)),'约 50km/h');
+  r+=rc('','gn','&#128200;','坐标差','纬度差 '+Math.abs(pB.lat-pA.lat).toFixed(3)+'&deg;','经度差 '+Math.abs(pB.lng-pA.lng).toFixed(3)+'&deg;');
+  document.getElementById('resArea').innerHTML=r;
+
+  document.getElementById('actArea').innerHTML='<div class="acts"><div class="act" id="btnCopy">复制数据</div><div class="act" id="btnFit">全览</div></div>';
+  document.getElementById('btnCopy').onclick=copyData;
+  document.getElementById('btnFit').onclick=function(){map.fitBounds(L.latLngBounds([[pA.lat,pA.lng],[pB.lat,pB.lng]]).pad(0.3))};
+}
+
+function rc(cls,ic,icon,label,val,sub){
+  return '<div class="rc '+cls+'"><div class="ri '+ic+'">'+icon+'</div><div class="rx"><div class="rl">'+label+'</div><div class="rv">'+val+'</div><div class="rs">'+sub+'</div></div></div>';
+}
+
+function swapAB(){
+  var a=pA,b=pB,ia=document.getElementById('inpA').value,ib=document.getElementById('inpB').value;
+  clearAll();
+  if(b)setPt('A',{lat:b.lat,lng:b.lng,name:b.name});
+  if(a)setPt('B',{lat:a.lat,lng:a.lng,name:a.name});
+  document.getElementById('inpA').value=ib;
+  document.getElementById('inpB').value=ia;
+}
+
+function copyData(){
+  var d=hav(pA.lat,pA.lng,pB.lat,pB.lng);
+  var km=d/1000,br=brg(pA.lat,pA.lng,pB.lat,pB.lng);
+  var t=(pA.name||'起点')+': '+pA.lat.toFixed(6)+', '+pA.lng.toFixed(6)+'\n'+(pB.name||'终点')+': '+pB.lat.toFixed(6)+', '+pB.lng.toFixed(6)+'\n';
+  t+='直线距离: '+(km>=1?km.toFixed(2)+'km':Math.round(d)+'m')+'\n方位角: '+br.deg+'° '+br.dir+'\n';
+  t+='步行:'+fmtT(Math.round(d/80))+' 骑行:'+fmtT(Math.round(d/250))+' 驾车:'+fmtT(Math.round(d/800));
+  if(navigator.clipboard)navigator.clipboard.writeText(t);
+  var el=document.getElementById('btnCopy');el.textContent='已复制!';setTimeout(function(){el.textContent='复制数据'},1500);
+}
+
+function clearAll(){
+  pA=null;pB=null;
+  if(mkA){map.removeLayer(mkA);mkA=null}
+  if(mkB){map.removeLayer(mkB);mkB=null}
+  if(pl){map.removeLayer(pl);pl=null}
+  document.getElementById('inpA').value='';
+  document.getElementById('inpB').value='';
+  document.getElementById('hint').textContent='输入两个地名搜索，或在地图上点击选点';
+  document.getElementById('tagArea').innerHTML='';
+  document.getElementById('resArea').innerHTML='';
+  document.getElementById('actArea').innerHTML='';
+  hideSug('A');hideSug('B');
+}
+
+window.onload=init;
+</script>
+</body>
+</html>
